@@ -54,6 +54,7 @@ with menu_cols1[0]:
 
 with menu_cols1[1]:
     st.markdown("#### 🗺️ Geografía")
+    st.page_link("pages/26_PerfilProvincia.py", label="Perfil Provincial", icon="🗺️")
     st.page_link("pages/4_Mapas.py", label="Mapas Estáticos", icon="📍")
     st.page_link("pages/19_MapaAnimado.py", label="Mapa Animado", icon="🎞️")
     st.page_link("pages/22_Semaforo.py", label="Semáforo de Riesgo", icon="🚦")
