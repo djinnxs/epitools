@@ -5,11 +5,14 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 import json
 import os
+import unicodedata
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
+from shapely.geometry import mapping, shape
+from shapely.ops import unary_union
 import streamlit as st
 
 from utils.common import (
@@ -30,6 +33,51 @@ from utils.common import (
     style_argentina,
     style_fig,
 )
+
+# Centros y zoom para enfocar el mapa cuando se elige una provincia.
+# Se usa la misma lógica que en el tablero nacional con genómica.
+PROVINCIA_COORDENADAS = {
+    "CABA": {"lat": -34.6037, "lon": -58.439, "zoom": 10.5},
+    "Buenos Aires": {"lat": -36.6, "lon": -60.3, "zoom": 5.4},
+    "Catamarca": {"lat": -28.5, "lon": -66.8, "zoom": 6.0},
+    "Chaco": {"lat": -27.0, "lon": -60.7, "zoom": 5.9},
+    "Chubut": {"lat": -43.0, "lon": -68.0, "zoom": 5.2},
+    "Córdoba": {"lat": -32.4, "lon": -64.2, "zoom": 6.0},
+    "Corrientes": {"lat": -28.6, "lon": -57.5, "zoom": 6.2},
+    "Entre Ríos": {"lat": -32.0, "lon": -59.3, "zoom": 6.7},
+    "Formosa": {"lat": -24.5, "lon": -59.9, "zoom": 5.9},
+    "Jujuy": {"lat": -23.3, "lon": -65.7, "zoom": 6.5},
+    "La Pampa": {"lat": -36.5, "lon": -65.8, "zoom": 6.0},
+    "La Rioja": {"lat": -29.7, "lon": -67.3, "zoom": 6.4},
+    "Mendoza": {"lat": -34.4, "lon": -68.6, "zoom": 6.1},
+    "Misiones": {"lat": -26.7, "lon": -54.8, "zoom": 7.0},
+    "Neuquén": {"lat": -38.5, "lon": -70.1, "zoom": 6.2},
+    "Río Negro": {"lat": -39.8, "lon": -67.2, "zoom": 5.0},
+    "Salta": {"lat": -23.8, "lon": -65.4, "zoom": 5.6},
+    "San Juan": {"lat": -30.5, "lon": -68.5, "zoom": 6.5},
+    "San Luis": {"lat": -33.9, "lon": -66.3, "zoom": 6.8},
+    "Santa Cruz": {"lat": -49.0, "lon": -69.5, "zoom": 5.3},
+    "Santa Fe": {"lat": -31.1, "lon": -60.7, "zoom": 6.1},
+    "Santiago del Estero": {"lat": -27.8, "lon": -63.4, "zoom": 6.5},
+    "Tierra del Fuego": {"lat": -53.8, "lon": -66.7, "zoom": 6.0},
+    "Tucumán": {"lat": -26.8, "lon": -65.3, "zoom": 7.5},
+}
+
+
+def normalizar(texto):
+    """Compara nombres con o sin tilde (la base tiene 'Cordoba' y 'Córdoba')."""
+    return "".join(
+        ch for ch in unicodedata.normalize("NFKD", str(texto))
+        if not unicodedata.combining(ch)
+    ).strip().lower()
+
+
+def centro_zoom(provincia):
+    for nombre, cfg in PROVINCIA_COORDENADAS.items():
+        if normalizar(nombre) == normalizar(provincia):
+            return {"lat": cfg["lat"], "lon": cfg["lon"]}, cfg["zoom"]
+    return {"lat": -38.0, "lon": -63.0}, 5.0
+
 
 st.set_page_config(page_title="Perfil Provincial", page_icon="🗺️", layout="wide")
 show_semana_actual()
@@ -103,8 +151,9 @@ def cargar_poblacion_departamento(anio):
 
 
 @st.cache_data(ttl=3600)
-def cargar_geojson_provincias():
-    ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "provincia.json")
+def cargar_geojson(nombre):
+    """Carga provincia.json o departamento.json desde /data."""
+    ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", nombre)
     if not os.path.exists(ruta):
         return None
     try:
@@ -114,20 +163,22 @@ def cargar_geojson_provincias():
         return None
 
 
-def make_choropleth_prov(mapa, geo, color_col, hover, escala, titulo):
-    """Coropleth provincial con fallback entre motores de Plotly."""
-    if geo is None or mapa.empty:
+def make_choropleth(df, geo, locations, hover_name, hover_data, color_col, escala,
+                    titulo, center, zoom, featureidkey="properties.in1"):
+    """Coropleth con fallback entre motores de Plotly (provincias, depts o regiones)."""
+    if geo is None or df.empty:
         return None
     comun = dict(
-        data_frame=mapa,
+        data_frame=df,
         geojson=geo,
-        locations="id",
-        featureidkey="properties.in1",
+        locations=locations,
+        featureidkey=featureidkey,
         color=color_col,
-        hover_name="PROVINCIA",
-        hover_data=hover,
-        center={"lat": -38.0, "lon": -63.0},
-        zoom=3,
+        hover_name=hover_name,
+        hover_data=hover_data,
+        center=center,
+        zoom=zoom,
+        opacity=0.78,
         color_continuous_scale=escala,
         title=titulo,
     )
@@ -167,21 +218,21 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
 
     # Departamento × semana del año (para alertas y small multiples)
     q_depto_sem = f"""
-    SELECT PROVINCIA, DEPARTAMENTO, ANIO, SEMANA, SUM(CANTIDAD) AS CANTIDAD
+    SELECT PROVINCIA, COD_DEPTO, DEPARTAMENTO, ANIO, SEMANA, SUM(CANTIDAD) AS CANTIDAD
     FROM {{parquet}}
     WHERE ANIO BETWEEN {anio - 5} AND {anio}
       AND SEMANA = {semana}
       AND {where}
-    GROUP BY PROVINCIA, DEPARTAMENTO, ANIO, SEMANA
+    GROUP BY PROVINCIA, COD_DEPTO, DEPARTAMENTO, ANIO, SEMANA
     """
     depto_sem = query_duckdb(q_depto_sem)
 
     q_depto_serie = f"""
-    SELECT PROVINCIA, DEPARTAMENTO, SEMANA, SUM(CANTIDAD) AS CANTIDAD
+    SELECT PROVINCIA, COD_DEPTO, DEPARTAMENTO, SEMANA, SUM(CANTIDAD) AS CANTIDAD
     FROM {{parquet}}
     WHERE ANIO = {anio}
       AND {where}
-    GROUP BY PROVINCIA, DEPARTAMENTO, SEMANA
+    GROUP BY PROVINCIA, COD_DEPTO, DEPARTAMENTO, SEMANA
     """
     depto_serie = query_duckdb(q_depto_serie)
 
@@ -309,6 +360,87 @@ def cargar_region_sanitaria(anio, semana, evento):
     salida["Tasa x100k"] = salida["CANTIDAD"] / salida["poblacion"] * 100000
     salida = salida.sort_values("Tasa x100k", ascending=False)
     return salida.rename(columns={"RS": "Región Sanitaria", "CANTIDAD": "Casos", "poblacion": "Población"})
+
+
+@st.cache_data(ttl=3600)
+def cargar_maestro_rs():
+    """Maestro Partido -> Región Sanitaria (mismo CSV que usa epitoolspba)."""
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ruta = os.path.join(base, "data", "RSPBA.csv")
+    if not os.path.exists(ruta):
+        return pd.DataFrame()
+    try:
+        rs = pd.read_csv(ruta, sep=";", dtype={"CODIGO_LOCALIDAD": str})
+        rs["CODIGO_LOCALIDAD"] = rs["CODIGO_LOCALIDAD"].str.zfill(5)
+        return rs[["CODIGO_LOCALIDAD", "DEPARTAMENTO_CARGA", "RS"]]
+    except Exception:
+        return pd.DataFrame()
+
+
+@st.cache_data(ttl=3600)
+def cargar_geo_regiones():
+    """GeoJSON de Regiones Sanitarias uniendo partidos con RSPBA.csv (sin GDAL)."""
+    rs = cargar_maestro_rs()
+    geo_depto = cargar_geojson("departamento.json")
+    if rs.empty or geo_depto is None:
+        return None
+    try:
+        codigo_a_rs = dict(zip(rs["CODIGO_LOCALIDAD"], rs["RS"]))
+        grupos = {}
+        for feat in geo_depto.get("features", []):
+            codigo = str(feat.get("properties", {}).get("in1", "")).zfill(5)
+            region = codigo_a_rs.get(codigo)
+            if region is None:
+                continue
+            try:
+                geometria = shape(feat["geometry"])
+            except Exception:
+                continue
+            grupos.setdefault(str(region), []).append(geometria)
+
+        features = []
+        for region, geometrias in sorted(grupos.items()):
+            features.append({
+                "type": "Feature",
+                "id": region,
+                "properties": {"RS": region},
+                "geometry": mapping(unary_union(geometrias)),
+            })
+        if not features:
+            return None
+        return {"type": "FeatureCollection", "features": features}
+    except Exception:
+        return None
+
+
+def armar_datos_regiones(depto_actual, rs, pob_depto, metrica):
+    """Casos y tasa por Región Sanitaria a partir del detalle departamental."""
+    if depto_actual.empty or rs.empty:
+        return pd.DataFrame()
+    casos = depto_actual[["COD_DEPTO", "CANTIDAD"]].copy()
+    casos["id"] = casos["COD_DEPTO"].astype(str).str.zfill(5)
+    casos = casos.merge(rs[["CODIGO_LOCALIDAD", "RS"]], left_on="id",
+                        right_on="CODIGO_LOCALIDAD", how="inner")
+    if casos.empty:
+        return pd.DataFrame()
+    rs_casos = casos.groupby("RS", as_index=False)["CANTIDAD"].sum()
+    if pob_depto.empty:
+        rs_casos["Población"] = np.nan
+        rs_casos["Tasa x100k"] = np.nan
+    else:
+        pob_rs = pob_depto.merge(rs[["CODIGO_LOCALIDAD", "RS"]], left_on="juri",
+                                 right_on="CODIGO_LOCALIDAD", how="inner")
+        pob_rs = pob_rs.groupby("RS", as_index=False)["poblacion"].sum()
+        rs_casos = rs_casos.merge(pob_rs, on="RS", how="left")
+        rs_casos["Población"] = rs_casos["poblacion"]
+        rs_casos["Tasa x100k"] = (
+            rs_casos["CANTIDAD"] / rs_casos["poblacion"] * 100000
+        ).replace([np.inf, -np.inf], np.nan)
+    rs_casos["id"] = rs_casos["RS"].astype(str)
+    rs_casos["VALOR"] = (
+        rs_casos["CANTIDAD"] if metrica == "Casos" else rs_casos["Tasa x100k"]
+    )
+    return rs_casos.sort_values("VALOR", ascending=False)
 
 
 def build_tabla_resumen(serie, anio, semana, pob_prov, retraso_df):
@@ -443,7 +575,14 @@ with c2:
 with c3:
     semana = st.selectbox("Semana epidemiológica", list(range(1, 53)), index=sem_default - 1)
 with c4:
-    provincia = st.selectbox("Provincia", ["Todas"] + provincias)
+    if "pending_provincia" in st.session_state:
+        st.session_state["provincia_sel"] = st.session_state.pop("pending_provincia")
+    provincia = st.selectbox("Provincia", ["Todas"] + provincias, key="provincia_sel")
+
+if provincia != "Todas":
+    if st.button("🇦🇷 Volver a vista nacional"):
+        st.session_state["pending_provincia"] = "Todas"
+        st.rerun()
 
 depts_sel = ()
 if provincia != "Todas":
@@ -477,7 +616,8 @@ if depts_sel:
 
 pob_prov = cargar_poblacion_provincia(anio)
 pob_depto = cargar_poblacion_departamento(anio)
-geo_prov = cargar_geojson_provincias()
+geo_prov = cargar_geojson("provincia.json")
+geo_depto = cargar_geojson("departamento.json")
 
 tabla_resumen = build_tabla_resumen(serie, anio, semana, pob_prov, datos["retraso"])
 tabla_alertas_df = tabla_alertas(datos["depto_sem"], anio)
@@ -551,33 +691,143 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
 ])
 
 with tab1:
-    st.subheader("Mapa nacional de la semana")
     metrica = st.radio("Color del mapa", ["Casos", "Tasa x100k"], horizontal=True, key="mapa_metrica")
+    escala = "Blues" if metrica == "Tasa x100k" else "Reds"
+    color_label = "Tasa cada 100.000 habitantes" if metrica == "Tasa x100k" else "Casos"
 
-    mapa = datos["mapa"].copy()
-    if not mapa.empty:
-        mapa["id"] = mapa["CODIGO_PROVINCIA"].astype(str).str.zfill(2)
-        if metrica == "Tasa x100k" and not pob_prov.empty:
-            mapa = mapa.merge(pob_prov[["juri", "poblacion"]], left_on="id", right_on="juri", how="left")
-            mapa["VALOR"] = mapa["CANTIDAD"] / mapa["poblacion"] * 100000
-            color_col, escala, titulo = "VALOR", "Blues", "Tasa cada 100.000 habitantes"
-        else:
-            mapa["VALOR"] = mapa["CANTIDAD"]
-            color_col, escala, titulo = "VALOR", "Reds", "Casos"
+    depto_actual = datos["depto_sem"][datos["depto_sem"]["ANIO"] == anio].copy()
+    if depts_sel:
+        depto_actual = depto_actual[depto_actual["DEPARTAMENTO"].isin(depts_sel)]
 
-        hover = {"VALOR": ":.2f", "CANTIDAD": True, "PROVINCIA": True}
-        fig_map = make_choropleth_prov(mapa, geo_prov, color_col, hover, escala, titulo)
-        if fig_map is not None:
-            fig_map.update_layout(height=520, margin=dict(l=0, r=0, t=45, b=0))
-            st.plotly_chart(fig_map, width="stretch", config={"displayModeBar": False})
+    if provincia == "Todas":
+        st.subheader("Mapa nacional de la semana (clic en una provincia para verla)")
+        mapa = datos["mapa"].copy()
+        if not mapa.empty:
+            mapa["id"] = mapa["CODIGO_PROVINCIA"].astype(str).str.zfill(2)
+            if metrica == "Tasa x100k" and not pob_prov.empty:
+                mapa = mapa.merge(pob_prov[["juri", "poblacion"]], left_on="id", right_on="juri", how="left")
+                mapa["VALOR"] = mapa["CANTIDAD"] / mapa["poblacion"] * 100000
+            else:
+                mapa["VALOR"] = mapa["CANTIDAD"]
+
+            hover = {"VALOR": ":.2f", "CANTIDAD": True, "PROVINCIA": True}
+            fig_map = make_choropleth(
+                mapa, geo_prov, "id", "PROVINCIA", hover, "VALOR", escala, color_label,
+                {"lat": -40.0, "lon": -63.0}, 2.7,
+            )
+            if fig_map is not None:
+                fig_map.update_layout(height=520, margin=dict(l=0, r=0, t=45, b=0))
+                sel = st.plotly_chart(
+                    fig_map, width="stretch", config={"displayModeBar": False},
+                    on_select="rerun", selection_mode="points", key="mapa_nacional_perfil",
+                )
+                puntos = (sel or {}).get("selection", {}).get("points", [])
+                if puntos:
+                    clicked_id = puntos[0].get("location")
+                    matched = mapa[mapa["id"] == clicked_id]
+                    if not matched.empty:
+                        clicked_name = matched.iloc[0]["PROVINCIA"]
+                        if clicked_name in provincias:
+                            st.session_state["pending_provincia"] = clicked_name
+                            st.rerun()
+            else:
+                st.info("No se pudo dibujar el coropleth con el motor disponible. Se muestra el ranking en barras.")
+                top = mapa.sort_values("VALOR", ascending=False).head(15)
+                fig_bar = px.bar(top, x="VALOR", y="PROVINCIA", orientation="h", title=color_label, color="VALOR")
+                style_fig(fig_bar, height=480, hovermode="closest", mostrar_leyenda=False)
+                st.plotly_chart(fig_bar, width="stretch")
         else:
-            st.info("No se pudo dibujar el coropleth con el motor disponible. Se muestra el ranking en barras.")
-            top = mapa.sort_values("VALOR", ascending=False).head(15)
-            fig_bar = px.bar(top, x="VALOR", y="PROVINCIA", orientation="h", title=titulo, color="VALOR")
-            style_fig(fig_bar, height=480, hovermode="closest", mostrar_leyenda=False)
-            st.plotly_chart(fig_bar, width="stretch")
+            st.warning("No hay datos para el mapa.")
     else:
-        st.warning("No hay datos para el mapa.")
+        es_ba = normalizar(provincia) == "buenos aires"
+        centro, zoom = centro_zoom(provincia)
+
+        if es_ba:
+            st.subheader(f"Mapas de {provincia}: departamentos y regiones sanitarias")
+            col_dep, col_rs = st.columns(2)
+        else:
+            st.subheader(f"Mapa de departamentos — {provincia}")
+            col_dep, col_rs = st.container(), None
+
+        depto_map = depto_actual.copy()
+        if not depto_map.empty:
+            depto_map["id"] = depto_map["COD_DEPTO"].astype(str).str.zfill(5)
+            if metrica == "Tasa x100k" and not pob_depto.empty:
+                depto_map = depto_map.merge(
+                    pob_depto[["juri", "poblacion"]], left_on="id", right_on="juri", how="left"
+                )
+                depto_map["VALOR"] = depto_map["CANTIDAD"] / depto_map["poblacion"] * 100000
+            else:
+                depto_map["VALOR"] = depto_map["CANTIDAD"]
+
+        # Si la semana no tiene casos, igual dibujamos el contorno de la provincia.
+        if depto_map.empty and geo_depto is not None:
+            codigo = serie.loc[serie["PROVINCIA"] == provincia, "CODIGO_PROVINCIA"]
+            if not codigo.empty:
+                codigo = str(codigo.iloc[0]).zfill(2)
+                filas = [
+                    {
+                        "id": str(f["properties"]["in1"]).zfill(5),
+                        "DEPARTAMENTO": f["properties"].get("nam", ""),
+                        "CANTIDAD": 0,
+                        "VALOR": 0.0,
+                    }
+                    for f in geo_depto.get("features", [])
+                    if str(f["properties"]["in1"]).zfill(5).startswith(codigo)
+                ]
+                depto_map = pd.DataFrame(filas)
+
+        fig_depto = make_choropleth(
+            depto_map, geo_depto, "id", "DEPARTAMENTO",
+            {"VALOR": ":.2f", "CANTIDAD": True}, "VALOR", escala,
+            f"{color_label} — departamentos", centro, zoom,
+        )
+
+        with col_dep:
+            if fig_depto is not None:
+                fig_depto.update_layout(height=470, margin=dict(l=0, r=0, t=45, b=0))
+                st.plotly_chart(fig_depto, width="stretch", config={"displayModeBar": False})
+            else:
+                st.info("No se pudo dibujar el mapa departamental. Se muestra el ranking en barras.")
+            if not depto_map.empty:
+                tabla_depto = depto_map[["DEPARTAMENTO", "CANTIDAD", "VALOR"]].copy()
+                tabla_depto.columns = ["Departamento", "Casos", "Valor"]
+                tabla_depto = tabla_depto.sort_values("Valor", ascending=False).head(12)
+                st.dataframe(style_argentina(tabla_depto.style), width="stretch", hide_index=True)
+            else:
+                st.info("No hay datos departamentales para la selección.")
+
+        if col_rs is not None:
+            with col_rs:
+                st.markdown("**Regiones Sanitarias**")
+                rs = cargar_maestro_rs()
+                geo_rs = cargar_geo_regiones()
+                datos_rs = armar_datos_regiones(depto_actual, rs, pob_depto, metrica)
+                if datos_rs.empty and not rs.empty and geo_rs is not None:
+                    datos_rs = pd.DataFrame([
+                        {
+                            "id": str(f["id"]), "RS": str(f["properties"]["RS"]),
+                            "CANTIDAD": 0, "Población": np.nan,
+                            "Tasa x100k": np.nan, "VALOR": 0.0,
+                        }
+                        for f in geo_rs.get("features", [])
+                    ])
+                if rs.empty or geo_rs is None:
+                    st.info("No se pudo preparar el mapa de Regiones Sanitarias (`RSPBA.csv` / geometrías).")
+                else:
+                    fig_rs = make_choropleth(
+                        datos_rs, geo_rs, "id", "RS",
+                        {"VALOR": ":.2f", "CANTIDAD": True}, "VALOR", "Blues",
+                        f"{color_label} — Región Sanitaria", centro, zoom, featureidkey="id",
+                    )
+                    if fig_rs is not None:
+                        fig_rs.update_layout(height=470, margin=dict(l=0, r=0, t=45, b=0))
+                        st.plotly_chart(fig_rs, width="stretch", config={"displayModeBar": False})
+                    else:
+                        st.info("No se pudo dibujar el mapa de regiones.")
+                    tabla_rs = datos_rs[["RS", "CANTIDAD", "Población", "Tasa x100k"]].copy()
+                    tabla_rs.columns = ["Región Sanitaria", "Casos", "Población", "Tasa x100k"]
+                    st.dataframe(style_argentina(tabla_rs.style), width="stretch", hide_index=True)
 
     st.subheader("Resumen por provincia")
     if not tabla_resumen.empty:
