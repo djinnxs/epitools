@@ -82,6 +82,7 @@ with menu_cols2[1]:
     st.page_link("pages/17_Nowcasting.py", label="Nowcasting", icon="🔮")
     st.page_link("pages/18_Alertas.py", label="Sistema de Alertas", icon="🔔")
     st.page_link("pages/11_Rumores.py", label="Gestión de Rumores", icon="🗣️")
+    st.page_link("pages/24_DiseaseOutbreaks.py", label="Monitor de Brotes", icon="🦠")
     st.page_link("pages/13_IA.py", label="Asistente IA", icon="🧠")
     st.page_link("pages/24_RetrasoReporte.py", label="Retraso de Reporte", icon="⏳")
 

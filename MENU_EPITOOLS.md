@@ -36,6 +36,7 @@ La hoja principal muestra un menú dividido en seis bloques. Cada hoja responde 
 | 🤖 Inteligencia | **Nowcasting** | ¿Cuántos casos faltan todavía en las últimas semanas? |
 | | **Sistema de Alertas** | ¿Hay brotes automáticos que nadie buscó? |
 | | **Gestión de Rumores** | ¿Qué se está publicando en los medios? |
+| | **Monitor de Brotes** | ¿Hay brotes internacionales que convenga vigilar? |
 | | **Asistente IA** | ¿Puedo preguntar en lenguaje normal? |
 | | **Retraso de Reporte** | ¿Quién dejó de informar o va con atraso? |
 | ℹ️ Otros | **Reporte Semanal (PDF)** | ¿Tengo un boletín listo para compartir? |
@@ -47,7 +48,7 @@ La hoja principal muestra un menú dividido en seis bloques. Cada hoja responde 
 
 ## 2. Home — Menú principal
 
-**Para qué sirve:** es la puerta de entrada. Muestra el logo, el nombre del sistema y los enlaces a las 26 hojas, agrupados por tema.
+**Para qué sirve:** es la puerta de entrada. Muestra el logo, el nombre del sistema y los enlaces a las 27 hojas, agrupados por tema.
 
 **Cómo se usa:** abrir la app y hacer clic en la hoja que corresponda a la pregunta que se quiere responder. No tiene filtros.
 
@@ -569,7 +570,33 @@ La hoja principal muestra un menú dividido en seis bloques. Cada hoja responde 
 
 ---
 
-## 29. Límites generales de los datos
+## 29. Monitor de Brotes
+
+**Para qué sirve:** vigilar brotes y emergencias sanitarias internacionales a partir de fuentes externas, para tener contexto antes de que un evento llegue al país o a la región.
+
+**Cómo se usa:**
+1. Abrir la hoja desde el bloque **Inteligencia**. La carga es automática.
+2. Leer los cuatro indicadores: **Alerta**, **Advertencia**, **Vigilancia** y **Total Brotes**.
+3. Filtrar por **Nivel de alerta** y por **Fuente**.
+4. Buscar por **enfermedad o ubicación**.
+5. Revisar el mapa mundial, la cinta de titulares y la tabla de detalle.
+6. Descargar **Excel** o **CSV**.
+
+**Qué muestra:** un mapa mundial con puntos coloreados según el nivel, una cinta con los titulares más recientes y una tabla con enfermedad, ubicación, nivel, casos, fuente, enlace, tiempo transcurrido y fecha. Las fuentes son WHO Disease Outbreak News, CDC Health Alert Network, Outbreak News Today y CIDRAP.
+
+**Qué hacer con el resultado:** usar una alerta roja como **señal para verificar** y para anticipar el riesgo de ingreso al país; ampliar la información en el enlace de la fuente original.
+
+**Cautelas:**
+- Depende de internet y de APIs/RSS externos: si una fuente falla o cambia, la hoja puede mostrar menos brotes o directamente un aviso de error.
+- La clasificación en alerta, advertencia o vigilancia es **automática por palabras clave**, no una evaluación epidemiológica.
+- Puede haber noticias duplicadas, antiguas o sobre eventos ya cerrados; verificar siempre en la fuente original (columna **URL**).
+- La columna **Casos** puede estar vacía: no todas las noticias informan cantidad.
+- La leyenda **Última actualización** es la hora de carga de la página, no la fecha de la noticia.
+- **No es vigilancia oficial de Argentina** ni reemplaza al SNVS: es una señal para consultar con epidemiología.
+
+---
+
+## 30. Límites generales de los datos
 
 Vale para casi todas las hojas y conviene decirlo al presentar resultados:
 
@@ -582,10 +609,11 @@ Vale para casi todas las hojas y conviene decirlo al presentar resultados:
 7. **Los modelos y umbrales dan señales, no certezas.** Corredores, semáforo, alertas, nowcasting y predicciones requieren verificación epidemiológica.
 8. **No se afirma causalidad.** Las asociaciones (por ejemplo con el clima) son observacionales.
 9. **El impacto, si se informa, se expresa como PIF con escenarios**, nunca como una cifra única supuestamente exacta.
+10. **Monitor de Brotes es vigilancia internacional basada en fuentes externas** (OMS, CDC y medios especializados). No es un dato del SNVS ni confirma casos en Argentina; sirve como señal para verificar.
 
 ---
 
-## 30. Glosario mínimo
+## 31. Glosario mínimo
 
 - **SE (semana epidemiológica):** semana de referencia de vigilancia; inicia en domingo y la SE 1 contiene el 4 de enero.
 - **Evento:** enfermedad o condición vigilada; en el corte actual aparecen bronquiolitis, diarreas, ETI/influenza, IRAG y neumonía.
@@ -600,12 +628,13 @@ Vale para casi todas las hojas y conviene decirlo al presentar resultados:
 - **Nowcasting:** estimación de casos aún no notificados en las semanas recientes.
 - **Regularidad / Oportunidad:** proporción de semanas informadas y atraso del último dato, respectivamente.
 - **PIF:** potencial impacto evitable, expresado con escenarios.
+- **Alerta / Advertencia / Vigilancia:** niveles que asigna **Monitor de Brotes** según palabras clave de la noticia; son una señal, no una clasificación epidemiológica oficial.
 
 ---
 
 ## Anexo. Correspondencia archivo ↔ hoja del menú
 
-Esta tabla permite auditar que no falta ninguna página. Son **26 archivos** en `pages`, **26 enlaces** en `Home.py` y **26 secciones** en esta guía.
+Esta tabla permite auditar que no falta ninguna página. Son **27 archivos** en `pages`, **27 enlaces** en `Home.py` y **27 secciones** en esta guía.
 
 | # | Archivo | Hoja visible del menú | Sección |
 |---|---|---|---|
@@ -635,10 +664,11 @@ Esta tabla permite auditar que no falta ninguna página. Son **26 archivos** en 
 | 24 | `24_RetrasoReporte.py` | Retraso de Reporte | 26 |
 | 25 | `25_ReporteSemanal.py` | Reporte Semanal (PDF) | 27 |
 | 26 | `30_About.py` | Acerca de SEI | 28 |
+| 27 | `24_DiseaseOutbreaks.py` | Monitor de Brotes | 29 |
 
-**Sobre la numeración de archivos:** después de `15` sigue `17`, y después de `26` sigue `30`. **No existen** los archivos `16`, `27`, `28` ni `29`: son huecos heredados de versiones anteriores, no páginas perdidas.
+**Sobre la numeración de archivos:** después de `15` sigue `17`, y después de `26` sigue `30`. **No existen** los archivos `16`, `27`, `28` ni `29`: son huecos heredados de versiones anteriores, no páginas perdidas. El número de archivo no coincide con el número de sección de la guía.
 
-**Sobre `24_DiseaseOutbreaks.py` (Monitor de Brotes):** esa página existe únicamente en la rama `main` antigua, no en `master`. Por eso no forma parte del menú ni de esta guía. Si alguna vez aparece en la barra lateral, la app está leyendo una versión vieja o la rama equivocada.
+**Sobre `24_DiseaseOutbreaks.py` (Monitor de Brotes):** está en `master`, enlazada en el bloque **Inteligencia**. Se alimenta de fuentes externas y no usa la base semanal.
 
 ---
 
