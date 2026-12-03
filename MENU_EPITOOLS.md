@@ -603,4 +603,43 @@ Vale para casi todas las hojas y conviene decirlo al presentar resultados:
 
 ---
 
+## Anexo. Correspondencia archivo ↔ hoja del menú
+
+Esta tabla permite auditar que no falta ninguna página. Son **26 archivos** en `pages`, **26 enlaces** en `Home.py` y **26 secciones** en esta guía.
+
+| # | Archivo | Hoja visible del menú | Sección |
+|---|---|---|---|
+| 1 | `1_Dashboard.py` | Dashboard Principal | 3 |
+| 2 | `3_CasosSemana.py` | Casos por Semana | 4 |
+| 3 | `10_Monitoreo.py` | Monitoreo | 5 |
+| 4 | `8_Calendario.py` | Calendario Epidemio. | 6 |
+| 5 | `14_Tendencia.py` | Tendencias | 7 |
+| 6 | `26_PerfilProvincia.py` | Perfil Provincial | 8 |
+| 7 | `4_Mapas.py` | Mapas Estáticos | 9 |
+| 8 | `19_MapaAnimado.py` | Mapa Animado | 10 |
+| 9 | `22_Semaforo.py` | Semáforo de Riesgo | 11 |
+| 10 | `2_Corredores.py` | Corredores Endémicos | 12 |
+| 11 | `5_Tasas.py` | Tasas de Incidencia | 13 |
+| 12 | `9_Mediana.py` | Análisis de Medianas | 14 |
+| 13 | `7_Poblacion.py` | Datos Poblacionales | 15 |
+| 14 | `6_Tablas.py` | Explorador de Tablas | 16 |
+| 15 | `15_Avanzado.py` | Análisis Avanzado | 17 |
+| 16 | `23_Ranking.py` | Ranking por Semana | 18 |
+| 17 | `12_Clima.py` | Clima Actual/Histórico | 19 |
+| 18 | `20_CorrelacionClima.py` | Correlación Climática | 20 |
+| 19 | `21_Sindemias.py` | Sindemias | 21 |
+| 20 | `17_Nowcasting.py` | Nowcasting | 22 |
+| 21 | `18_Alertas.py` | Sistema de Alertas | 23 |
+| 22 | `11_Rumores.py` | Gestión de Rumores | 24 |
+| 23 | `13_IA.py` | Asistente IA | 25 |
+| 24 | `24_RetrasoReporte.py` | Retraso de Reporte | 26 |
+| 25 | `25_ReporteSemanal.py` | Reporte Semanal (PDF) | 27 |
+| 26 | `30_About.py` | Acerca de SEI | 28 |
+
+**Sobre la numeración de archivos:** después de `15` sigue `17`, y después de `26` sigue `30`. **No existen** los archivos `16`, `27`, `28` ni `29`: son huecos heredados de versiones anteriores, no páginas perdidas.
+
+**Sobre `24_DiseaseOutbreaks.py` (Monitor de Brotes):** esa página existe únicamente en la rama `main` antigua, no en `master`. Por eso no forma parte del menú ni de esta guía. Si alguna vez aparece en la barra lateral, la app está leyendo una versión vieja o la rama equivocada.
+
+---
+
 *Documento de apoyo para el uso de SEI / epitools. No reemplaza los protocolos epidemiológicos ni la verificación con las jurisdicciones.*
