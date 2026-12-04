@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 import io
 import locale
-from utils.common import query_duckdb, get_distinct_events, get_distinct_years, get_distinct_provinces
+from utils.common import query_duckdb, get_distinct_events, get_distinct_years, get_distinct_provinces, sql_provincia_filter, canonical_province_name
 
 st.set_page_config(page_title="Mediana", page_icon=":pencil:", layout="wide")
 
@@ -73,9 +73,11 @@ if calcular_tabla:
     """
 
     if filtro_provincia and filtro_provincia != "Todas":
-        query += f" AND PROVINCIA = '{filtro_provincia}'"
+        query += f" AND {sql_provincia_filter('PROVINCIA', filtro_provincia)}"
     
     clinica = query_duckdb(query)
+    if not clinica.empty and "PROVINCIA" in clinica.columns:
+        clinica["PROVINCIA"] = clinica["PROVINCIA"].map(canonical_province_name)
     
     if clinica.empty:
         st.warning("No hay datos para los filtros seleccionados.")

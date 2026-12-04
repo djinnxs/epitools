@@ -17,6 +17,7 @@ import streamlit as st
 
 from utils.common import (
     PALETA,
+    canonical_province_name,
     download_excel,
     format_number,
     get_data_corte,
@@ -30,6 +31,7 @@ from utils.common import (
     query_duckdb,
     show_data_corte,
     show_semana_actual,
+    sql_provincia_filter,
     style_argentina,
     style_fig,
 )
@@ -102,6 +104,14 @@ st.info(
 def sql_lit(valor):
     """Literal SQL seguro para cadenas simples."""
     return "'" + str(valor).replace("'", "''") + "'"
+
+
+def normalizar_provincias(df):
+    """Unifica variantes con/sin tilde (Cordoba/Córdoba) para no duplicar filas."""
+    if df is not None and not df.empty and "PROVINCIA" in df.columns:
+        df = df.copy()
+        df["PROVINCIA"] = df["PROVINCIA"].map(canonical_province_name)
+    return df
 
 
 def fmt_pct(valor, decimales=1):
@@ -198,7 +208,7 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
     """Consulta única y agregada para alimentar toda la página."""
     filtros = [f"NOMBREEVENTOAGRP = {sql_lit(evento)}", "SEMANA != 53"]
     if provincia != "Todas":
-        filtros.append(f"PROVINCIA = {sql_lit(provincia)}")
+        filtros.append(sql_provincia_filter('PROVINCIA', provincia))
     if depts_tuple:
         depts = ", ".join(sql_lit(d) for d in depts_tuple)
         filtros.append(f"DEPARTAMENTO IN ({depts})")
@@ -212,7 +222,7 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
       AND {where}
     GROUP BY CODIGO_PROVINCIA, PROVINCIA, ANIO, SEMANA
     """
-    serie = query_duckdb(q_serie)
+    serie = normalizar_provincias(query_duckdb(q_serie))
     if not serie.empty:
         serie["CODIGO_PROVINCIA"] = serie["CODIGO_PROVINCIA"].astype(str).str.zfill(2)
 
@@ -225,7 +235,7 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
       AND {where}
     GROUP BY PROVINCIA, COD_DEPTO, DEPARTAMENTO, ANIO, SEMANA
     """
-    depto_sem = query_duckdb(q_depto_sem)
+    depto_sem = normalizar_provincias(query_duckdb(q_depto_sem))
 
     q_depto_serie = f"""
     SELECT PROVINCIA, COD_DEPTO, DEPARTAMENTO, SEMANA, SUM(CANTIDAD) AS CANTIDAD
@@ -234,7 +244,7 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
       AND {where}
     GROUP BY PROVINCIA, COD_DEPTO, DEPARTAMENTO, SEMANA
     """
-    depto_serie = query_duckdb(q_depto_serie)
+    depto_serie = normalizar_provincias(query_duckdb(q_depto_serie))
 
     # Grupo etario real (epitools sí tiene GRUPO con datos)
     q_edad = f"""
@@ -250,7 +260,7 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
     # Todos los eventos de la semana (perfil de eventos de la jurisdicción)
     filtros_eventos = ["ANIO = %d" % anio, "SEMANA = %d" % semana]
     if provincia != "Todas":
-        filtros_eventos.append(f"PROVINCIA = {sql_lit(provincia)}")
+        filtros_eventos.append(sql_provincia_filter('PROVINCIA', provincia))
     if depts_tuple:
         depts = ", ".join(sql_lit(d) for d in depts_tuple)
         filtros_eventos.append(f"DEPARTAMENTO IN ({depts})")
@@ -271,9 +281,13 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
       AND NOMBREEVENTOAGRP = {sql_lit(evento)}
     GROUP BY CODIGO_PROVINCIA, PROVINCIA
     """
-    mapa = query_duckdb(q_mapa)
+    mapa = normalizar_provincias(query_duckdb(q_mapa))
     if not mapa.empty:
         mapa["CODIGO_PROVINCIA"] = mapa["CODIGO_PROVINCIA"].astype(str).str.zfill(2)
+        mapa = (
+            mapa.groupby("CODIGO_PROVINCIA", as_index=False)
+            .agg({"PROVINCIA": "first", "CANTIDAD": "sum"})
+        )
 
     # Última semana con datos por provincia (atraso de reporte)
     q_retraso = f"""
@@ -283,7 +297,9 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
       AND NOMBREEVENTOAGRP = {sql_lit(evento)}
     GROUP BY PROVINCIA
     """
-    retraso = query_duckdb(q_retraso)
+    retraso = normalizar_provincias(query_duckdb(q_retraso))
+    if not retraso.empty:
+        retraso = retraso.groupby("PROVINCIA", as_index=False)["ULTIMA_SE"].max()
 
     # Monitoreo de notificación (archivo auxiliar propio de epitools)
     monitor = pd.DataFrame()
@@ -291,7 +307,7 @@ def cargar_datos(anio, evento, semana, provincia, depts_tuple):
     if os.path.exists(ruta_monitor):
         filtros_mon = ["ANIO = %d" % anio]
         if provincia != "Todas":
-            filtros_mon.append(f"PROVINCIA = {sql_lit(provincia)}")
+            filtros_mon.append(sql_provincia_filter('PROVINCIA', provincia))
         q_mon = f"""
         SELECT ORIGEN, SEMANA, SUM(CANTIDAD) AS CANTIDAD
         FROM {{parquet}}
@@ -578,6 +594,8 @@ with c4:
     if "pending_provincia" in st.session_state:
         st.session_state["provincia_sel"] = st.session_state.pop("pending_provincia")
     provincia = st.selectbox("Provincia", ["Todas"] + provincias, key="provincia_sel")
+if provincia != "Todas":
+    provincia = canonical_province_name(provincia)
 
 if provincia != "Todas":
     if st.button("🇦🇷 Volver a vista nacional"):
@@ -590,7 +608,7 @@ if provincia != "Todas":
     # Departamentos reales de la provincia seleccionada (consulta ligera)
     q_depts = f"""
     SELECT DISTINCT DEPARTAMENTO FROM {{parquet}}
-    WHERE PROVINCIA = {sql_lit(provincia)} AND ANIO = {anio}
+    WHERE {sql_provincia_filter('PROVINCIA', provincia)} AND ANIO = {anio}
     ORDER BY DEPARTAMENTO
     """
     df_depts = query_duckdb(q_depts)
@@ -940,7 +958,7 @@ with tab3:
             FROM {{parquet}}
             WHERE ANIO = {anio} AND SEMANA = {semana}
               AND NOMBREEVENTOAGRP = {sql_lit(evento)}
-              AND PROVINCIA = {sql_lit(provincia)}
+              AND {sql_provincia_filter('PROVINCIA', provincia)}
             GROUP BY COD_DEPTO, DEPARTAMENTO
             ORDER BY CANTIDAD DESC LIMIT 10
             """

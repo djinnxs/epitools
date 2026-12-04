@@ -5,7 +5,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st
 import pandas as pd
-from utils.common import query_duckdb, get_distinct_years, get_distinct_events, download_excel, style_argentina
+from utils.common import query_duckdb, get_distinct_years, get_distinct_events, download_excel, style_argentina, canonical_province_name
 
 st.set_page_config(page_title="Epidemiologia - Tablas", page_icon=":bar_chart:", layout="wide")
 
@@ -61,6 +61,12 @@ else:
     """
 
 df = query_duckdb(query)
+
+if not df.empty and "PROVINCIA" in df.columns:
+    df["PROVINCIA"] = df["PROVINCIA"].map(canonical_province_name)
+    if agrupar_por and "PROVINCIA" in agrupar_por and "CANTIDAD" in df.columns:
+        cols_agrup = [c for c in agrupar_por if c in df.columns]
+        df = df.groupby(cols_agrup, as_index=False)["CANTIDAD"].sum()
 
 if not df.empty:
     st.metric("Total de registros", f"{len(df):,}".replace(",", "."))

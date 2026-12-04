@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from utils.common import (
+    canonical_province_name,
     get_data_corte,
     get_distinct_events,
     get_distinct_years,
@@ -51,6 +52,8 @@ WHERE ANIO = {anio}
 GROUP BY PROVINCIA, NOMBREEVENTOAGRP, SEMANA
 """
 df = query_duckdb(query)
+if not df.empty and "PROVINCIA" in df.columns:
+    df["PROVINCIA"] = df["PROVINCIA"].map(canonical_province_name)
 
 if df.empty:
     st.warning("No hay datos para los filtros seleccionados.")

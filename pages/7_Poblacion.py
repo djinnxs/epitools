@@ -12,7 +12,7 @@ import os
 # ==============================================================================
 st.set_page_config(page_title="Epidemiologia - Población", page_icon=":bar_chart:", layout="wide")
 
-from utils.common import show_semana_actual
+from utils.common import show_semana_actual, canonical_province_name
 show_semana_actual()
 
 # ==============================================================================
@@ -32,6 +32,8 @@ df_dept = pd.DataFrame()
 if os.path.exists(prov_parquet):
     df_prov = pd.read_parquet(prov_parquet)
     df_prov.columns = df_prov.columns.str.strip()
+    if 'juri_nombre' in df_prov.columns:
+        df_prov['juri_nombre'] = df_prov['juri_nombre'].map(canonical_province_name)
     if 'sexo_nombre' in df_prov.columns:
         # Aseguramos que los nombres de sexo sean consistentes: 'Varones', 'Mujeres', 'Ambos Sexos'
         df_prov['sexo_nombre'] = df_prov['sexo_nombre'].str.title()
@@ -43,7 +45,7 @@ if os.path.exists(dept_parquet):
     df_dept = pd.read_parquet(dept_parquet)
     df_dept.columns = df_dept.columns.str.strip()
     if 'juri_nombre' in df_dept.columns:
-        df_dept['juri_nombre'] = df_dept['juri_nombre'].str.upper()
+        df_dept['juri_nombre'] = df_dept['juri_nombre'].map(canonical_province_name)
     if 'sexo_nombre' in df_dept.columns:
         # Aseguramos que los nombres de sexo sean consistentes: 'Varones', 'Mujeres', 'Ambos Sexos'
         df_dept['sexo_nombre'] = df_dept['sexo_nombre'].str.title()

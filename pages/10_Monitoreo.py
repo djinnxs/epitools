@@ -6,7 +6,7 @@ import streamlit as st
 import pandas as pd
 from datetime import date, timedelta
 import io
-from utils.common import query_duckdb, get_distinct_years
+from utils.common import query_duckdb, get_distinct_years, canonical_province_name
 import duckdb
 
 st.set_page_config(page_title="Epidemiologia", page_icon=":bar_chart:", layout="wide")
@@ -60,6 +60,8 @@ FROM {{parquet}}
 WHERE ANIO = {anio}
 """
 df = query_duckdb(query_base, filename='monitor_clinica.parquet')
+if not df.empty and 'PROVINCIA' in df.columns:
+    df['PROVINCIA'] = df['PROVINCIA'].map(canonical_province_name)
 
 if df.empty:
     st.warning(f"⚠️ No se encontraron datos para el año {anio}. Por favor ejecuta el ETL.")

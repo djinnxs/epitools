@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from utils.common import (
+    canonical_province_name,
     get_data_corte,
     get_distinct_events,
     get_distinct_years,
@@ -73,6 +74,8 @@ def construir_reporte(anio, evento, n_sem):
       AND SEMANA != 53
     """
     df_todos = query_duckdb(query)
+    if not df_todos.empty and "PROVINCIA" in df_todos.columns:
+        df_todos["PROVINCIA"] = df_todos["PROVINCIA"].map(canonical_province_name)
     if df_todos.empty:
         return None, None, None
 

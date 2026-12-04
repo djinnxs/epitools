@@ -12,6 +12,8 @@ from utils.common import (
     get_distinct_years,
     get_distinct_events,
     get_distinct_provinces,
+    sql_provincia_filter,
+    canonical_province_name,
     get_distinct_departments,
     get_parquet_path,
     load_population_province,
@@ -47,7 +49,7 @@ def load_rs_data():
 @st.cache_data(ttl=3600)
 def get_departments_by_province(provincia):
     path = get_parquet_path().replace('\\', '/')
-    q = f"SELECT DISTINCT DEPARTAMENTO FROM '{path}' WHERE PROVINCIA = '{provincia}' AND DEPARTAMENTO IS NOT NULL ORDER BY DEPARTAMENTO"
+    q = f"SELECT DISTINCT DEPARTAMENTO FROM '{path}' WHERE {sql_provincia_filter('PROVINCIA', provincia)} AND DEPARTAMENTO IS NOT NULL ORDER BY DEPARTAMENTO"
     df = query_duckdb(q)
     return df['DEPARTAMENTO'].tolist() if not df.empty else []
 
@@ -96,7 +98,7 @@ if st.session_state.get("generar_tasas"):
 
     where_parts = [f"ANIO = {anio}", f"NOMBREEVENTOAGRP = '{evento}'"]
     if filtro_provincia and filtro_provincia != "Todas":
-        where_parts.append(f"PROVINCIA = '{filtro_provincia}'")
+        where_parts.append(sql_provincia_filter('PROVINCIA', filtro_provincia))
     if filtro_depto:
         depto_str = ", ".join([f"'{d}'" for d in filtro_depto])
         where_parts.append(f"DEPARTAMENTO IN ({depto_str})")
@@ -113,6 +115,7 @@ if st.session_state.get("generar_tasas"):
     else:
         filtered['CODIGO_PROVINCIA'] = filtered['CODIGO_PROVINCIA'].astype(str).str.zfill(2)
         filtered['COD_DEPTO'] = filtered['COD_DEPTO'].astype(str).str.zfill(5)
+        filtered['PROVINCIA'] = filtered['PROVINCIA'].map(canonical_province_name)
 
         if mostrar_rs and filtro_provincia.lower() == "buenos aires":
             st.subheader(f"Tasas por Región Sanitaria - {evento} ({anio})")
@@ -139,7 +142,10 @@ if st.session_state.get("generar_tasas"):
 
         elif filtro_depto:
             st.subheader(f"Tasas por Departamento - {evento} ({anio})")
-            agrupado_depto = filtered.groupby(["DEPARTAMENTO", "COD_DEPTO", "PROVINCIA"], as_index=False)["CANTIDAD"].sum()
+            agrupado_depto = (
+                filtered.groupby(["DEPARTAMENTO", "COD_DEPTO", "CODIGO_PROVINCIA"], as_index=False)
+                .agg({"CANTIDAD": "sum", "PROVINCIA": "first"})
+            )
             merged = pd.merge(agrupado_depto, poblacion_depto, left_on='COD_DEPTO', right_on='juri', how='left')
             merged['Tasas'] = (merged['CANTIDAD'] / merged['poblacion']) * 100000
             merged['DEPARTAMENTO'] = merged['DEPARTAMENTO'].str.title()
@@ -152,10 +158,13 @@ if st.session_state.get("generar_tasas"):
 
         else:
             st.subheader(f"Tasas por Provincia - {evento} ({anio})")
-            agrupado_prov = filtered.groupby(["PROVINCIA", "CODIGO_PROVINCIA"], as_index=False)["CANTIDAD"].sum()
+            agrupado_prov = (
+                filtered.groupby(["CODIGO_PROVINCIA"], as_index=False)
+                .agg({"CANTIDAD": "sum", "PROVINCIA": "first"})
+            )
             merged = pd.merge(agrupado_prov, poblacion_prov, left_on='CODIGO_PROVINCIA', right_on='juri', how='left')
             merged['Tasas'] = (merged['CANTIDAD'] / merged['poblacion']) * 100000
-            merged['PROVINCIA'] = merged['PROVINCIA'].str.title()
+            merged['PROVINCIA'] = merged['PROVINCIA'].map(canonical_province_name)
             result = merged[['PROVINCIA', 'CANTIDAD', 'poblacion', 'Tasas']].copy()
             result.columns = ['Provincia', 'Casos', 'Población', 'Tasa x100k']
             result = result.sort_values('Tasa x100k', ascending=False)

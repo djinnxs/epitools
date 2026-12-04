@@ -4,7 +4,7 @@ import unicodedata
 import pandas as pd
 from typing import Dict, Tuple
 import streamlit as st
-from utils.common import get_distinct_departments, get_distinct_provinces
+from utils.common import get_distinct_departments, get_distinct_provinces, canonical_province_name
 
 class NaturalLanguageQueryBuilder:
     """
@@ -222,8 +222,8 @@ class NaturalLanguageQueryBuilder:
             departamentos_str = "', '".join([dep.upper() for dep in params['departamentos']])
             query += f"\n    AND UPPER(DEPARTAMENTO) IN ('{departamentos_str}')"
         if params.get('provincias'):
-            provincias_str = "', '".join([prov.upper() for prov in params['provincias']])
-            query += f"\n    AND UPPER(PROVINCIA) IN ('{provincias_str}')"
+            provincias_str = "', '".join([self.normalize_text(prov).upper() for prov in params['provincias']])
+            query += f"\n    AND strip_accents(UPPER(PROVINCIA)) IN ('{provincias_str}')"
 
         if params.get('eventos'):
             eventos_conditions = [f"UPPER(NOMBREEVENTOAGRP) LIKE UPPER('%{evento}%')" for evento in params['eventos']]
@@ -251,6 +251,11 @@ class NaturalLanguageQueryBuilder:
             with duckdb.connect() as con:
                 df = con.execute(sql_query).df()
 
+            if not df.empty and 'PROVINCIA' in df.columns:
+                df['PROVINCIA'] = df['PROVINCIA'].map(canonical_province_name)
+                claves = [c for c in ('PROVINCIA', 'DEPARTAMENTO', 'ANIO', 'SEMANA', 'NOMBREEVENTOAGRP') if c in df.columns]
+                df = df.groupby(claves, as_index=False)['CANTIDAD'].sum()
+
             params['sql_query'] = sql_query
             params['message'] = f"✅ Encontrados {len(df)} registros"
             return df, params
@@ -266,10 +271,11 @@ class NaturalLanguageQueryBuilder:
                 eventos = con.execute(f"SELECT DISTINCT NOMBREEVENTOAGRP FROM '{parquet_path}' ORDER BY NOMBREEVENTOAGRP").df()
                 años = con.execute(f"SELECT DISTINCT ANIO FROM '{parquet_path}' ORDER BY ANIO DESC").df()
                 provincias = con.execute(f"SELECT DISTINCT PROVINCIA FROM '{parquet_path}' ORDER BY PROVINCIA").df()
+                provincias_unicas = sorted({canonical_province_name(p) for p in provincias['PROVINCIA'].tolist()})
                 return {
                     'eventos': eventos['NOMBREEVENTOAGRP'].tolist(),
                     'años': años['ANIO'].tolist(),
-                    'provincias': provincias['PROVINCIA'].tolist()
+                    'provincias': provincias_unicas
                 }
         except Exception as e:
             st.error(f"Error al obtener valores: {e}")

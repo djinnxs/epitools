@@ -9,7 +9,7 @@ import os
 import warnings
 import logging
 from datetime import date, timedelta
-from utils.common import query_duckdb, get_distinct_years, get_distinct_provinces
+from utils.common import query_duckdb, get_distinct_years, get_distinct_provinces, sql_provincia_filter
 
 # Lógica de Semana Epidemiológica (como en Calendario)
 def get_epi_week(fecha):
@@ -117,7 +117,7 @@ if st.button("🔍 Escanear Brotes Automáticamente", type="primary"):
 
         # ── Cargar datos históricos (5 años antes) para cuartiles ─────────────
         anio_desde = anio - 5
-        geo_filter = f"AND PROVINCIA = '{provincia_seleccionada}'" if provincia_seleccionada != "Nacional" else ""
+        geo_filter = f"AND {sql_provincia_filter('PROVINCIA', provincia_seleccionada)}" if provincia_seleccionada != "Nacional" else ""
 
         query_hist = f"""
         SELECT DEPARTAMENTO, NOMBREEVENTOAGRP, ANIO, SEMANA, SUM(CANTIDAD) AS CANTIDAD

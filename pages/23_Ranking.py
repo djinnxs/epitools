@@ -10,6 +10,7 @@ import streamlit as st
 
 from utils.common import (
     PALETA,
+    canonical_province_name,
     get_data_corte,
     get_distinct_events,
     get_distinct_years,
@@ -55,6 +56,10 @@ df = query_duckdb(query)
 if df.empty:
     st.warning("No hay datos para el evento y año seleccionados.")
     st.stop()
+
+if "PROVINCIA" in df.columns:
+    df["PROVINCIA"] = df["PROVINCIA"].map(canonical_province_name)
+    df = df.groupby(["CODIGO_PROVINCIA", "PROVINCIA", "SEMANA"], as_index=False)["CANTIDAD"].sum()
 
 sem_max = int(df["SEMANA"].max())
 semanas = list(range(max(1, sem_max - ventana + 1), sem_max + 1))
@@ -160,7 +165,7 @@ st.caption(
 # ── Tabla de posiciones ───────────────────────────────────────────────────────
 st.subheader("Tabla de posiciones")
 tabla = pd.DataFrame({
-    "Provincia": [p.title() for p in pivot_top.index],
+    "Provincia": [canonical_province_name(p) for p in pivot_top.index],
     f"Valor SE {ult}": pivot_top[ult].round(1).values,
     "Promedio ventana": pivot_top.mean(axis=1).round(1).values,
     f"Puesto SE {ult}": rank[ult].astype(int).values,

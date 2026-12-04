@@ -13,7 +13,7 @@ try:
     HAS_DUCKDB = True
 except ImportError:
     HAS_DUCKDB = False
-from utils.common import get_parquet_path, check_parquet_exists, load_population_province, format_number, style_argentina, get_data_corte
+from utils.common import get_parquet_path, check_parquet_exists, load_population_province, format_number, style_argentina, get_data_corte, canonical_province_name
 
 # Configuración
 st.set_page_config(page_title="Epidemiologia - Dashboard Nacional", page_icon="Chart", layout="wide")
@@ -51,7 +51,7 @@ def load_data():
     
     # Normalización de textos para filtros
     if 'PROVINCIA' in df.columns:
-        df['PROVINCIA'] = df['PROVINCIA'].astype(str).str.title()
+        df['PROVINCIA'] = df['PROVINCIA'].map(canonical_province_name)
     if 'DEPARTAMENTO' in df.columns:
         df['DEPARTAMENTO'] = df['DEPARTAMENTO'].astype(str).str.title()
     if 'LOCALIDAD' in df.columns:

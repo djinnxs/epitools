@@ -4,6 +4,7 @@ import geopandas as gpd
 import os
 import plotly.express as px
 from utils.common import (
+    canonical_province_name,
     query_duckdb,
     download_excel,
     get_distinct_years,
@@ -98,6 +99,7 @@ filtered['COD_DEPTO'] = filtered['COD_DEPTO'].astype(str).str.zfill(5)
 
 # Agrupamos datos por nivel territorial
 
+filtered['PROVINCIA'] = filtered['PROVINCIA'].map(canonical_province_name)
 df_agrupado = filtered.groupby(['PROVINCIA', 'DEPARTAMENTO', 'ANIO', 'NOMBREEVENTOAGRP'], as_index=False).agg({
     'CODIGO_PROVINCIA': 'first',
     'COD_DEPTO': 'first',
@@ -108,7 +110,8 @@ left_col, right_col = st.columns(2)
 
 with left_col:
     st.subheader("Nivel Provincia")
-    agrupado_prov = df_agrupado.groupby(["PROVINCIA", "CODIGO_PROVINCIA"], as_index=False)["CANTIDAD"].sum()
+    agrupado_prov = df_agrupado.groupby(["CODIGO_PROVINCIA"], as_index=False)["CANTIDAD"].sum()
+    agrupado_prov["PROVINCIA"] = agrupado_prov["CODIGO_PROVINCIA"].map(lambda c: canonical_province_name({'06':'Buenos Aires','02':'CABA','10':'Catamarca','22':'Chaco','26':'Chubut','14':'Córdoba','18':'Corrientes','30':'Entre Ríos','34':'Formosa','38':'Jujuy','42':'La Pampa','46':'La Rioja','50':'Mendoza','54':'Misiones','58':'Neuquén','62':'Río Negro','66':'Salta','70':'San Juan','74':'San Luis','78':'Santa Cruz','82':'Santa Fe','86':'Santiago del Estero','94':'Tierra del Fuego','90':'Tucumán'}.get(str(c).zfill(2), str(c))))
     merge_prov = gdf_prov.merge(agrupado_prov, left_on='in1', right_on='CODIGO_PROVINCIA', how='left')
     merge_prov["CANTIDAD"] = merge_prov["CANTIDAD"].fillna(0)
 
@@ -174,7 +177,8 @@ with left_col:
 
 with right_col:
     st.subheader("Nivel Departamento")
-    agrupado_depto = df_agrupado.groupby(["DEPARTAMENTO", "COD_DEPTO", "PROVINCIA"], as_index=False)["CANTIDAD"].sum()
+    agrupado_depto = df_agrupado.groupby(["DEPARTAMENTO", "COD_DEPTO", "CODIGO_PROVINCIA"], as_index=False)["CANTIDAD"].sum()
+    agrupado_depto["PROVINCIA"] = agrupado_depto["CODIGO_PROVINCIA"].map(lambda c: canonical_province_name({'06':'Buenos Aires','02':'CABA','10':'Catamarca','22':'Chaco','26':'Chubut','14':'Córdoba','18':'Corrientes','30':'Entre Ríos','34':'Formosa','38':'Jujuy','42':'La Pampa','46':'La Rioja','50':'Mendoza','54':'Misiones','58':'Neuquén','62':'Río Negro','66':'Salta','70':'San Juan','74':'San Luis','78':'Santa Cruz','82':'Santa Fe','86':'Santiago del Estero','94':'Tierra del Fuego','90':'Tucumán'}.get(str(c).zfill(2), str(c))))
     merge_depto = gdf_depto.merge(agrupado_depto, left_on='in1', right_on='COD_DEPTO', how='left')
     merge_depto["CANTIDAD"] = merge_depto["CANTIDAD"].fillna(0)
 

@@ -46,7 +46,7 @@ st.markdown(f'''<center>
 # Solo el título sin logo
 #st.markdown('<center><h3 style="font-weight:bold; padding:5px; border-radius:6px; width:100%;">&#x1F4C8; SNVS Corredores endémicos</h3></center>', unsafe_allow_html=True)
 
-from utils.common import query_duckdb, get_distinct_events, get_distinct_departments, get_distinct_years, get_distinct_provinces, get_parquet_path
+from utils.common import query_duckdb, get_distinct_events, get_distinct_departments, get_distinct_years, get_distinct_provinces, get_parquet_path, sql_provincia_filter
 
 # Cargar filtros
 events = get_distinct_events()
@@ -55,7 +55,7 @@ provincias = get_distinct_provinces()
 @st.cache_data(ttl=3600)
 def get_departments_by_province(provincia):
     path = get_parquet_path().replace('\\', '/')
-    query = f"SELECT DISTINCT DEPARTAMENTO FROM '{path}' WHERE PROVINCIA = '{provincia}' AND DEPARTAMENTO IS NOT NULL ORDER BY DEPARTAMENTO"
+    query = f"SELECT DISTINCT DEPARTAMENTO FROM '{path}' WHERE {sql_provincia_filter('PROVINCIA', provincia)} AND DEPARTAMENTO IS NOT NULL ORDER BY DEPARTAMENTO"
     df = query_duckdb(query)
     return df['DEPARTAMENTO'].tolist() if not df.empty else []
 
@@ -103,7 +103,7 @@ if st.button("Generar Gráfico"):
         where_clauses.append(f"NOMBREEVENTOAGRP IN ({eventos_str})")
 
     if filtro_provincia and filtro_provincia != "Todas":
-        where_clauses.append(f"PROVINCIA = '{filtro_provincia}'")
+        where_clauses.append(sql_provincia_filter('PROVINCIA', filtro_provincia))
 
     if partidos_filtro_final:
         partido_str = ", ".join([f"'{p}'" for p in partidos_filtro_final])
